@@ -47,6 +47,32 @@ finops-guard --path examples/sample_pr --format markdown
 finops-guard --git-diff origin/main --dialect bigquery --format markdown
 ```
 
+### Example Output
+
+**Blocked PR (`examples/sample_pr` — exit code `1`):**
+```markdown
+## FinOps & Data Safety Gate — FAILED (Blockers Detected)
+
+**Files scanned:** 5 | **Blockers:** 5 | **Warnings:** 6 | **Suppressed:** 0 | **Time:** 9.6 ms | **LLM Tokens:** 0
+
+| Severity | Rule | Location | Finding | Recommended Fix |
+| :--- | :--- | :--- | :--- | :--- |
+| **BLOCKER** | `SAF001` | `definitions/fct_orders.sqlx:9` | Model materialized as 'table' with a short rolling DAY filter risks wiping historical data. | Switch materialization to 'incremental' with a unique key and incremental partition filter. |
+| **BLOCKER** | `FIN002` | `definitions/fct_orders.sqlx:9` | Partition/date column 'event_ts' is wrapped inside a function/cast in WHERE, disabling partition pruning. | Filter 'event_ts' directly with a range predicate. |
+| **BLOCKER** | `FIN003` | `models/mart_revenue.sql:10` | Unfiltered CROSS JOIN (Cartesian product) can cause exponential compute, shuffle, and cost blowups. | Replace with an explicit INNER/LEFT JOIN ON keys. |
+| **BLOCKER** | `DBX001` | `resources/bakery_job.yml:7` | Task 'bronze_to_silver' runs on an All-Purpose cluster (existing_cluster_id). | Replace 'existing_cluster_id' with 'job_cluster_key' or Serverless compute. |
+| **BLOCKER** | `SPK001` | `pipelines/load_gold_sales.py:10` | PySpark write uses mode('overwrite') without 'replaceWhere' or dynamic 'partitionOverwriteMode'. | Add .option('replaceWhere', ...) or set partitionOverwriteMode='dynamic'. |
+```
+
+**Clean PR (`examples/sample_pr/models/clean_daily_sales.sql` — exit code `0`):**
+```markdown
+## FinOps & Data Safety Gate — PASSED
+
+**Files scanned:** 1 | **Blockers:** 0 | **Warnings:** 0 | **Suppressed:** 0 | **Time:** 1.8 ms | **LLM Tokens:** 0
+
+No FinOps or data safety regressions detected.
+```
+
 ### Exit Codes
 * `0` — Clean (or findings below `--fail-on` threshold)
 * `1` — Findings met `--fail-on` threshold (`blocker` by default)
@@ -60,6 +86,10 @@ finops-guard --git-diff origin/main --dialect bigquery --format markdown
 name: FinOps PR Gate
 on: [pull_request]
 
+permissions:
+  contents: read
+  pull-requests: write  # required only when comment-pr: true
+
 jobs:
   finops-guard:
     runs-on: ubuntu-latest
@@ -67,11 +97,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: mvsimao/data-pr-finops-guard@main
+      - uses: mvsimao/data-pr-finops-guard@v0.1.0
         with:
           git-diff: origin/${{ github.base_ref }}
           dialect: bigquery
           fail-on: blocker
+          comment-pr: "true"
 ```
 
 ## Usage as an Agent Skill
@@ -98,7 +129,7 @@ df.write.format("delta").mode("overwrite").save(small_dim_path)
 
 ---
 
-## Tests & Regression Suite
+## Tests & Regression Policy
 
 ```bash
 pytest -v --cov=finops_guard --cov-report=term-missing
@@ -108,3 +139,5 @@ pytest -v --cov=finops_guard --cov-report=term-missing
 * `tests/test_spark_yaml_rules.py` — Databricks Asset Bundle YAML & PySpark AST rules
 * `tests/test_regressions.py` — regression guards preventing false positives (comments, strings, `COUNT(*)`, Top-N CTEs, safe overwrites, inline ignores, `git diff` isolation)
 * `tests/test_e2e_showcase.py` — full end-to-end validation against `examples/sample_pr/`
+
+**Regression standard:** every new rule or reported false positive must include a permanent regression test in `tests/test_regressions.py` before merging.

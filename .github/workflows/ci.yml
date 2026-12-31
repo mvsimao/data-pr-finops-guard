@@ -32,6 +32,10 @@ jobs:
         run: |
           pytest -v --cov=finops_guard --cov-report=term-missing
 
-      - name: Verify Showcase CLI Output (Markdown)
+      - name: Verify Negative Showcase Output (Blockers + Warnings)
         run: |
           finops-guard --path examples/sample_pr --format markdown --fail-on none
+
+      - name: Verify Positive Showcase Output (Clean Model)
+        run: |
+          finops-guard --path examples/sample_pr/models/clean_daily_sales.sql --format markdown --fail-on warning
