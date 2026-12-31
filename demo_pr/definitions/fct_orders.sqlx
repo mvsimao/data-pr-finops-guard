@@ -1,0 +1,9 @@
+config {
+  type: "table",
+  schema: "silver_sales",
+  name: "fct_orders"
+}
+
+SELECT *
+FROM ${ref("bronze_raw", "orders")}
+WHERE DATE(event_ts) >= CURRENT_DATE() - INTERVAL 7 DAY
