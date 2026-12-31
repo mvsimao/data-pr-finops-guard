@@ -44,6 +44,8 @@ def discover_files(target: Path, config: GuardConfig) -> List[Path]:
     for p in sorted(target.rglob("*")):
         if not p.is_file():
             continue
+        if p.name.startswith("."):
+            continue
         if p.suffix.lower() not in SUPPORTED_EXTENSIONS:
             continue
         rel = str(p.relative_to(target))

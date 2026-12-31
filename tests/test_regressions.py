@@ -6,7 +6,9 @@ Every fixed edge case or false positive gets locked here permanently.
 
 from __future__ import annotations
 
+import ast
 import subprocess
+import textwrap
 from pathlib import Path
 
 from finops_guard.cli import main
@@ -61,48 +63,59 @@ def test_reg04_direct_range_predicate_on_partition_column_is_clean() -> None:
 
 
 def test_reg05_pyspark_safe_overwrite_and_bounded_collect_produce_zero_findings() -> None:
-    code = """
-    from pyspark.sql import SparkSession
+    code = textwrap.dedent(
+        """
+        from pyspark.sql import SparkSession
 
-    def run_safe(spark: SparkSession):
-        df = spark.read.format("delta").load("/silver/sales")
-        df.write.format("delta").mode("overwrite").option("replaceWhere", "event_date = '2026-01-15'").save("/gold/sales")
-        sample = df.limit(20).collect()
-        pdf = df.limit(100).toPandas()
-        return sample, pdf
-    """
+        def run_safe(spark: SparkSession):
+            df = spark.read.format("delta").load("/silver/sales")
+            df.write.format("delta").mode("overwrite").option("replaceWhere", "event_date = '2026-01-15'").save("/gold/sales")
+            sample = df.limit(20).collect()
+            pdf = df.limit(100).toPandas()
+            return sample, pdf
+        """
+    )
+    ast.parse(code)
     assert analyze_pyspark_python(code, "safe_job.py") == []
 
-    dynamic_code = """
-    from pyspark.sql import SparkSession
+    dynamic_code = textwrap.dedent(
+        """
+        from pyspark.sql import SparkSession
 
-    def run_dynamic(spark: SparkSession):
-        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
-        df = spark.read.parquet("/silver/sales")
-        df.write.mode("overwrite").partitionBy("event_date").parquet("/gold/sales")
-    """
+        def run_dynamic(spark: SparkSession):
+            spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+            df = spark.read.parquet("/silver/sales")
+            df.write.mode("overwrite").partitionBy("event_date").parquet("/gold/sales")
+        """
+    )
+    ast.parse(dynamic_code)
     assert analyze_pyspark_python(dynamic_code, "dynamic_job.py") == []
 
 
 def test_reg06_non_pyspark_python_and_non_databricks_yaml_are_ignored() -> None:
-    plain_py = """
-    class Collector:
-        def collect(self):
-            return [1, 2, 3]
+    plain_py = textwrap.dedent(
+        """
+        class Collector:
+            def collect(self):
+                return [1, 2, 3]
 
-    x = Collector().collect()
-    """
+        x = Collector().collect()
+        """
+    )
+    ast.parse(plain_py)
     assert analyze_pyspark_python(plain_py, "helper.py") == []
 
-    gh_workflow = """
-    name: CI
-    on: [push]
-    jobs:
-      build:
-        runs-on: ubuntu-latest
-        steps:
-          - run: echo ok
-    """
+    gh_workflow = textwrap.dedent(
+        """
+        name: CI
+        on: [push]
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+    )
     assert analyze_databricks_yaml(gh_workflow, ".github/workflows/ci.yml") == []
 
 

@@ -203,25 +203,40 @@ def analyze_sql_content(
             break  # Report once per statement to avoid alert fatigue
 
         # FIN002: Partition/timestamp column wrapped in a function inside WHERE
+        comparison_types = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.In)
+        where_start_line = _find_line(lines, r"\bWHERE\b")
         for where_clause in stmt.find_all(exp.Where):
             reported_cols: Set[str] = set()
-            for func in where_clause.find_all((exp.Func, exp.Cast, exp.TryCast)):
-                for col_node in func.find_all(exp.Column):
-                    col_name = col_node.name.lower()
-                    if col_name in part_cols and col_name not in reported_cols:
-                        reported_cols.add(col_name)
-                        line_no = _find_line(lines, rf"\b{re.escape(col_name)}\b")
-                        findings.append(
-                            Finding(
-                                rule_id="FIN002",
-                                severity=Severity.BLOCKER,
-                                category="FinOps",
-                                file_path=file_path,
-                                line=line_no,
-                                message=f"Partition/date column '{col_node.name}' is wrapped inside a function/cast in WHERE, disabling partition pruning.",
-                                recommendation=f"Filter '{col_node.name}' directly with a range predicate (e.g., {col_node.name} >= TIMESTAMP(...) AND {col_node.name} < TIMESTAMP(...)).",
-                            )
-                        )
+            stack = [where_clause.this]
+            while stack:
+                node = stack.pop()
+                if node is None or isinstance(node, exp.Subquery):
+                    continue
+                if isinstance(node, comparison_types):
+                    operands = [node.this]
+                    if hasattr(node, "expression") and node.expression is not None:
+                        operands.append(node.expression)
+                    for operand in operands:
+                        if isinstance(operand, (exp.Func, exp.Cast, exp.TryCast)) and not isinstance(operand, exp.AggFunc):
+                            for col_node in operand.find_all(exp.Column):
+                                col_name = col_node.name.lower()
+                                if col_name in part_cols and col_name not in reported_cols:
+                                    reported_cols.add(col_name)
+                                    line_no = _find_line(lines, rf"\b{re.escape(col_name)}\b", start_from=where_start_line)
+                                    findings.append(
+                                        Finding(
+                                            rule_id="FIN002",
+                                            severity=Severity.BLOCKER,
+                                            category="FinOps",
+                                            file_path=file_path,
+                                            line=line_no,
+                                            message=f"Partition/date column '{col_node.name}' is wrapped inside a function/cast in WHERE, disabling partition pruning.",
+                                            recommendation=f"Filter '{col_node.name}' directly with a range predicate (e.g., {col_node.name} >= TIMESTAMP(...) AND {col_node.name} < TIMESTAMP(...)).",
+                                        )
+                                    )
+                    continue
+                for child in node.iter_expressions():
+                    stack.append(child)
 
         # FIN003: Unfiltered CROSS JOIN
         for join in stmt.find_all(exp.Join):
