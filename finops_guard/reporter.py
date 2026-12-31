@@ -33,14 +33,14 @@ def format_markdown(report: ScanReport) -> str:
 
     lines.extend(
         [
-            "| Severity | Rule | Location | Finding | Recommended Fix |",
-            "| :--- | :--- | :--- | :--- | :--- |",
+            "| Rule | Location | Finding & Recommended Fix |",
+            "| :--- | :--- | :--- |",
         ]
     )
     for f in report.findings:
         sev = f"**{f.severity.value}**" if f.severity == Severity.BLOCKER else f.severity.value
         lines.append(
-            f"| {sev} | `{f.rule_id}` | `{f.file_path}:{f.line}` | {f.message} | {f.recommendation} |"
+            f"| {sev}<br>`{f.rule_id}` | `{f.file_path}:{f.line}` | {f.message}<br>**Fix:** {f.recommendation} |"
         )
     return "\n".join(lines)
 
