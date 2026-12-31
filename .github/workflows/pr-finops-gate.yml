@@ -1,0 +1,29 @@
+name: "FinOps & Data Safety PR Gate"
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  finops-guard:
+    name: "Shift-Left FinOps & Safety Gate"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run data-pr-finops-guard
+        uses: ./
+        with:
+          git-diff: origin/${{ github.base_ref }}
+          dialect: bigquery
+          fail-on: blocker
+          format: markdown
+          comment-pr: "true"
