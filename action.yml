@@ -1,0 +1,51 @@
+name: "Data PR FinOps Guard"
+description: "Deterministic Shift-Left FinOps and Data Safety guardrail for SQL, dbt, Dataform, Databricks YAML, and PySpark PRs."
+inputs:
+  path:
+    description: "Directory or file to scan"
+    required: false
+    default: "."
+  git-diff:
+    description: "Base git ref to diff against (e.g. origin/main). Leave empty to scan path."
+    required: false
+    default: ""
+  dialect:
+    description: "SQL dialect (bigquery, snowflake, databricks, spark, postgres)"
+    required: false
+    default: "bigquery"
+  fail-on:
+    description: "Severity threshold to fail CI (blocker, warning, none)"
+    required: false
+    default: "blocker"
+  format:
+    description: "Output format (markdown, text, json)"
+    required: false
+    default: "markdown"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install data-pr-finops-guard
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install "${{ github.action_path }}"
+
+    - name: Run FinOps & Data Safety Gate
+      shell: bash
+      run: |
+        DIFF_ARG=""
+        if [ -n "${{ inputs.git-diff }}" ]; then
+          DIFF_ARG="--git-diff ${{ inputs.git-diff }}"
+        fi
+        finops-guard \
+          --path "${{ inputs.path }}" \
+          $DIFF_ARG \
+          --dialect "${{ inputs.dialect }}" \
+          --format "${{ inputs.format }}" \
+          --fail-on "${{ inputs.fail-on }}"

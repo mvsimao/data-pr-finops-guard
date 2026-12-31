@@ -1,0 +1,37 @@
+name: "CI — Unit, Regression & Showcase Tests"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: "Pytest + Regression Suite (Python ${{ matrix.python-version }})"
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Package & Dev Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Unit, Regression & E2E Showcase Tests with Coverage
+        run: |
+          pytest -v --cov=finops_guard --cov-report=term-missing
+
+      - name: Verify Showcase CLI Output (Markdown)
+        run: |
+          finops-guard --path examples/sample_pr --format markdown --fail-on none

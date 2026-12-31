@@ -1,0 +1,9 @@
+resources:
+  jobs:
+    daily_bakery_pipeline:
+      name: "Daily Bakery Revenue Pipeline"
+      tasks:
+        - task_key: bronze_to_silver
+          existing_cluster_id: "0412-183045-abc12345"
+          notebook_task:
+            notebook_path: ../src/transform_silver.py

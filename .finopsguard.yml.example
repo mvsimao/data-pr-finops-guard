@@ -1,0 +1,19 @@
+# Optional repository configuration for data-pr-finops-guard
+default_dialect: bigquery
+fail_on: blocker  # blocker | warning | none
+
+disabled_rules: []
+# Example:
+# disabled_rules:
+#   - FIN004
+
+exclude_paths:
+  - target/
+  - dbt_packages/
+  - .venv/
+  - node_modules/
+
+# Extra partition/date column names to protect from function wrapping (FIN002)
+partition_columns:
+  - billing_date
+  - settlement_ts
